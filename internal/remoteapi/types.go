@@ -59,6 +59,8 @@ type RememberRequest struct {
 	Entities   string `json:"entities"`
 	EntityMode string `json:"entity_mode"`
 	NoDiff     bool   `json:"no_diff"`
+	// SupersedesID replaces that insight deterministically, skipping the diff.
+	SupersedesID string `json:"supersedes_id,omitempty"`
 }
 
 type RecallRequest struct {

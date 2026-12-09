@@ -22,6 +22,7 @@ var (
 	remEntities   string
 	remEntityMode string
 	remNoDiff     bool
+	remSupersedes string
 )
 
 var rememberCmd = &cobra.Command{
@@ -50,7 +51,7 @@ On a team remote, owner_principal and layer come from the authenticated JWT, not
 		input := memorysvc.RememberInput{
 			Content: content, Category: remCategory, Importance: remImportance,
 			Tags: remTags, Source: remSource, Entities: remEntities,
-			EntityMode: remEntityMode, NoDiff: remNoDiff,
+			EntityMode: remEntityMode, NoDiff: remNoDiff, SupersedesID: remSupersedes,
 		}
 		if client, ok, err := defaultRemoteClient(); err != nil {
 			return err
@@ -59,7 +60,7 @@ On a team remote, owner_principal and layer come from the authenticated JWT, not
 			resp, err := client.Remember(remoteapi.RememberRequest{
 				Content: input.Content, Category: input.Category, Importance: input.Importance,
 				Tags: input.Tags, Source: input.Source, Entities: input.Entities,
-				EntityMode: input.EntityMode, NoDiff: input.NoDiff,
+				EntityMode: input.EntityMode, NoDiff: input.NoDiff, SupersedesID: input.SupersedesID,
 			})
 			if err != nil {
 				return err
@@ -100,6 +101,7 @@ func init() {
 	rememberCmd.Flags().StringVar(&remEntities, "entities", "", "comma-separated entities (LLM-extracted, merged with auto-extraction)")
 	rememberCmd.Flags().StringVar(&remEntityMode, "entity-mode", string(graph.EntityModeMerge), "entity handling mode (merge|provided|auto)")
 	rememberCmd.Flags().BoolVar(&remNoDiff, "no-diff", false, "skip duplicate/conflict detection")
+	rememberCmd.Flags().StringVar(&remSupersedes, "supersedes", "", "insight id this memory replaces (skips the diff; must be yours)")
 	rootCmd.AddCommand(rememberCmd)
 }
 

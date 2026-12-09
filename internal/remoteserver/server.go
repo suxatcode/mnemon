@@ -120,7 +120,7 @@ func (s *Server) handleRemember(w http.ResponseWriter, r *http.Request, actor me
 	s.reply(w)(s.svc.Remember(actor, memorysvc.RememberInput{
 		Content: req.Content, Category: req.Category, Importance: req.Importance,
 		Tags: req.Tags, Source: req.Source, Entities: req.Entities,
-		EntityMode: req.EntityMode, NoDiff: req.NoDiff,
+		EntityMode: req.EntityMode, NoDiff: req.NoDiff, SupersedesID: req.SupersedesID,
 	}))
 }
 
