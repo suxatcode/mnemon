@@ -212,6 +212,14 @@ func TestHelmTemplateModes(t *testing.T) {
 	if strings.Contains(out, "kind: HorizontalPodAutoscaler") {
 		t.Fatal("default render should not enable HPA")
 	}
+	if strings.Contains(out, "- --ui") {
+		t.Fatal("UI must be off by default")
+	}
+
+	uiOut := helmTemplate(t, "--set", "ui.enabled=true")
+	if !strings.Contains(uiOut, "- --ui") {
+		t.Fatal("ui.enabled=true should pass --ui to the server")
+	}
 
 	secretSrc, err := os.ReadFile(filepath.Join(chartDir(t), "templates", "secret.yaml"))
 	if err != nil {

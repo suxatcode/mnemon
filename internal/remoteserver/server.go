@@ -19,6 +19,7 @@ import (
 	"github.com/suxatcode/mnemon/internal/memorysvc"
 	"github.com/suxatcode/mnemon/internal/remoteapi"
 	"github.com/suxatcode/mnemon/internal/remoteauth"
+	"github.com/suxatcode/mnemon/internal/webui"
 	"github.com/suxatcode/mnemon/internal/store"
 )
 
@@ -33,14 +34,26 @@ type Server struct {
 	svc      *memorysvc.Service
 	verifier remoteauth.Verifier
 	db       *store.DB
+	ui       bool
 }
 
 func New(svc *memorysvc.Service, verifier remoteauth.Verifier, db *store.DB) *Server {
 	return &Server{svc: svc, verifier: verifier, db: db}
 }
 
+// WithUI toggles serving the embedded graph viewer under /ui/.
+func (s *Server) WithUI(enabled bool) *Server {
+	s.ui = enabled
+	return s
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	if s.ui {
+		mux.Handle("GET /ui/", webui.Handler())
+		mux.Handle("GET /ui", http.RedirectHandler("/ui/", http.StatusMovedPermanently))
+		mux.Handle("GET /{$}", http.RedirectHandler("/ui/", http.StatusFound))
+	}
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /ready", s.handleReady)
 	mux.HandleFunc("POST /v1/status", s.auth(s.handleStatus))
@@ -300,6 +313,7 @@ type ServeOptions struct {
 	JWTKeyFile  string
 	MaxInsights int
 	OIDC        remoteauth.OIDCConfig
+	UI          bool
 }
 
 func newHTTPServer(addr string, handler http.Handler) *http.Server {
@@ -338,7 +352,7 @@ func serve(ctx context.Context, opts ServeOptions) error {
 		EnforceACL:  true,
 		StoreName:   opts.StoreName,
 	})
-	handler := New(svc, verifier, db).Handler()
+	handler := New(svc, verifier, db).WithUI(opts.UI).Handler()
 	srv := newHTTPServer(opts.Addr, handler)
 	ln, err := listen(opts)
 	if err != nil {
