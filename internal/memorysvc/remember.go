@@ -21,6 +21,10 @@ type RememberInput struct {
 	Entities   string
 	EntityMode string
 	NoDiff     bool
+	// SupersedesID makes the new insight replace this one deterministically,
+	// skipping the diff. Interactive editors need this: the diff heuristic
+	// may skip a small change as a duplicate or pick another supersede target.
+	SupersedesID string
 }
 
 func (s *Service) Remember(actor Actor, req RememberInput) (Result, error) {
@@ -119,7 +123,20 @@ func (s *Service) Remember(actor Actor, req RememberInput) (Result, error) {
 	}
 
 	owner, layer := s.diffOwner(actor)
-	if req.NoDiff {
+	if req.SupersedesID != "" {
+		existing, err := db.GetInsightByID(req.SupersedesID)
+		if err != nil || existing == nil {
+			return Result{}, fmt.Errorf("supersede target %s not found or already deleted", req.SupersedesID)
+		}
+		// An explicit target is a deliberate edit: permission failures are
+		// errors here, not the silent downgrade the diff path uses.
+		if err := s.canMutate(actor, existing); err != nil {
+			return Result{}, err
+		}
+		diffAction = "updated"
+		replacedID = req.SupersedesID
+		diffSuggestion = search.DiffUpdate
+	} else if req.NoDiff {
 		diffAction = "added"
 		diffSuggestion = search.DiffAdd
 	} else {

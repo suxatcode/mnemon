@@ -12,11 +12,19 @@ RUN go mod download
 COPY . .
 CMD ["bash"]
 
+FROM node:22-alpine AS webui-build
+WORKDIR /webui
+COPY webui/package.json webui/package-lock.json ./
+RUN npm ci
+COPY webui/ .
+RUN npm run build
+
 FROM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+COPY --from=webui-build /webui/dist/ internal/webui/dist/
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=mod \
   -ldflags "-s -w -X github.com/suxatcode/mnemon/cmd.version=${VERSION}" \

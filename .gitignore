@@ -53,3 +53,9 @@ __pycache__/
 
 # GoReleaser
 dist/
+
+# Web UI (Vite build lands in internal/webui/dist; only the marker is tracked)
+!internal/webui/dist/
+internal/webui/dist/*
+!internal/webui/dist/.keep
+webui/node_modules/

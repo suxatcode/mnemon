@@ -59,6 +59,8 @@ type RememberRequest struct {
 	Entities   string `json:"entities"`
 	EntityMode string `json:"entity_mode"`
 	NoDiff     bool   `json:"no_diff"`
+	// SupersedesID replaces that insight deterministically, skipping the diff.
+	SupersedesID string `json:"supersedes_id,omitempty"`
 }
 
 type RecallRequest struct {
@@ -82,6 +84,16 @@ type LinkRequest struct {
 	Type     string  `json:"type"`
 	Weight   float64 `json:"weight"`
 	MetaJSON string  `json:"meta_json"`
+}
+
+type UnlinkRequest struct {
+	SourceID string `json:"source_id"`
+	TargetID string `json:"target_id"`
+	Type     string `json:"type"`
+}
+
+type GraphRequest struct {
+	EdgeTypes []string `json:"edge_types,omitempty"`
 }
 
 type ForgetRequest struct {

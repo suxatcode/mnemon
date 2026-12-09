@@ -12,3 +12,5 @@ mnemon
 *.db-shm
 Dockerfile
 docker-compose.yml
+webui/node_modules
+webui/dist

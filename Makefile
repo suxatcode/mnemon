@@ -10,7 +10,7 @@ ifeq ($(GOBIN),)
   GOBIN     := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: deps build build-server harness-build install uninstall test unit vet test-minikube test-minikube-oidc harness-validate harness-docs-check eval-router-check codex-app-eval codex-app-eval-suite codex-memory-deep-eval codex-skill-deep-eval codex-eval-smoke docker-build docker-build-server docker-run compose-up compose-down compose-dev release-snapshot clean help
+.PHONY: deps build build-server webui harness-build install uninstall test unit vet test-minikube test-minikube-oidc harness-validate harness-docs-check eval-router-check codex-app-eval codex-app-eval-suite codex-memory-deep-eval codex-skill-deep-eval codex-eval-smoke docker-build docker-build-server docker-run compose-up compose-down compose-dev release-snapshot clean help
 
 .DEFAULT_GOAL := help
 
@@ -24,6 +24,11 @@ build: ## Build the mnemon binary
 
 build-server: ## Build the mnemon-server binary
 	go build -ldflags "$(LDFLAGS)" -o mnemon-server ./cmd/mnemon-server
+
+webui: ## Build the graph viewer into internal/webui/dist (needs node 22+)
+	cd webui && npm ci && npm run build
+	find internal/webui/dist -mindepth 1 ! -name .keep -delete
+	cp -R webui/dist/. internal/webui/dist/
 
 harness-build: ## Build the harness binaries (mnemon-harness local plane + mnemon-hub remote hub + mnemond local governance daemon)
 	go build -ldflags "$(LDFLAGS)" -o mnemon-harness ./harness/cmd/mnemon-harness

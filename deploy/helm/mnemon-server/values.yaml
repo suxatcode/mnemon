@@ -82,6 +82,11 @@ certManager:
 # Opt-in OIDC access-token login. Off by default, so installs keep invite JWTs only.
 # Auto provision requires allowClaim and allowValue. Use provision=allowlist to
 # admit only principals created with `mnemon-server user add`.
+# Serve the embedded graph viewer under /ui/ (the image ships it; /v1 stays
+# token-only, the static assets are unauthenticated).
+ui:
+  enabled: false
+
 oidc:
   enabled: false
   issuer: ""

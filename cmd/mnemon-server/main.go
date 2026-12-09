@@ -26,6 +26,7 @@ var (
 	databaseURL string
 	jwtKeyFile  string
 	maxInsights int
+	serveUI     bool
 
 	issuePrincipal  string
 	issueServer     string
@@ -85,6 +86,7 @@ func serveCmd() *cobra.Command {
 				EmbedModel:  embedModel,
 				JWTKeyFile:  jwtKeyFile,
 				MaxInsights: maxInsights,
+				UI:          serveUI,
 				OIDC: remoteauth.OIDCConfig{
 					Issuer:         oidcIssuer,
 					Audience:       oidcAudience,
@@ -117,6 +119,7 @@ func serveCmd() *cobra.Command {
 	cmd.Flags().StringVar(&oidcProvision, "oidc-provision", remoteauth.ProvisionAuto, "auto (first valid token creates a user) or allowlist")
 	cmd.Flags().IntVar(&maxInsights, "max-insights", store.MaxInsightsFromEnv(store.ServerDefaultMaxInsights), "per-principal personal insight cap (env: MNEMON_MAX_INSIGHTS)")
 	cmd.Flags().StringVar(&embedModel, "embed-model", "", fmt.Sprintf("Ollama embedding model (default: %s)", embed.DefaultModel))
+	cmd.Flags().BoolVar(&serveUI, "ui", false, "serve the embedded graph viewer under /ui/")
 	return cmd
 }
 

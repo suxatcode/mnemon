@@ -72,6 +72,9 @@ spec:
             - --oidc-org-value={{ .Values.oidc.orgValue }}
             {{- end }}
             {{- end }}
+            {{- if .Values.ui.enabled }}
+            - --ui
+            {{- end }}
             {{- if not (include "mnemon-server.usePostgres" .) }}
             - --data-dir=/data
             {{- end }}

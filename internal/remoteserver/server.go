@@ -1,6 +1,7 @@
 package remoteserver
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"github.com/suxatcode/mnemon/internal/memorysvc"
 	"github.com/suxatcode/mnemon/internal/remoteapi"
 	"github.com/suxatcode/mnemon/internal/remoteauth"
+	"github.com/suxatcode/mnemon/internal/webui"
 	"github.com/suxatcode/mnemon/internal/store"
 )
 
@@ -32,14 +34,26 @@ type Server struct {
 	svc      *memorysvc.Service
 	verifier remoteauth.Verifier
 	db       *store.DB
+	ui       bool
 }
 
 func New(svc *memorysvc.Service, verifier remoteauth.Verifier, db *store.DB) *Server {
 	return &Server{svc: svc, verifier: verifier, db: db}
 }
 
+// WithUI toggles serving the embedded graph viewer under /ui/.
+func (s *Server) WithUI(enabled bool) *Server {
+	s.ui = enabled
+	return s
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	if s.ui {
+		mux.Handle("GET /ui/", webui.Handler())
+		mux.Handle("GET /ui", http.RedirectHandler("/ui/", http.StatusMovedPermanently))
+		mux.Handle("GET /{$}", http.RedirectHandler("/ui/", http.StatusFound))
+	}
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /ready", s.handleReady)
 	mux.HandleFunc("POST /v1/status", s.auth(s.handleStatus))
@@ -47,6 +61,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/recall", s.auth(s.handleRecall))
 	mux.HandleFunc("POST /v1/search", s.auth(s.handleSearch))
 	mux.HandleFunc("POST /v1/link", s.auth(s.handleLink))
+	mux.HandleFunc("POST /v1/unlink", s.auth(s.handleUnlink))
+	mux.HandleFunc("POST /v1/graph", s.auth(s.handleGraph))
 	mux.HandleFunc("POST /v1/forget", s.auth(s.handleForget))
 	mux.HandleFunc("POST /v1/log", s.auth(s.handleLog))
 	mux.HandleFunc("POST /v1/related", s.auth(s.handleRelated))
@@ -104,7 +120,7 @@ func (s *Server) handleRemember(w http.ResponseWriter, r *http.Request, actor me
 	s.reply(w)(s.svc.Remember(actor, memorysvc.RememberInput{
 		Content: req.Content, Category: req.Category, Importance: req.Importance,
 		Tags: req.Tags, Source: req.Source, Entities: req.Entities,
-		EntityMode: req.EntityMode, NoDiff: req.NoDiff,
+		EntityMode: req.EntityMode, NoDiff: req.NoDiff, SupersedesID: req.SupersedesID,
 	}))
 }
 
@@ -136,6 +152,39 @@ func (s *Server) handleLink(w http.ResponseWriter, r *http.Request, actor memory
 		SourceID: req.SourceID, TargetID: req.TargetID, Type: req.Type, Weight: req.Weight, MetaJSON: req.MetaJSON,
 	}))
 }
+
+func (s *Server) handleUnlink(w http.ResponseWriter, r *http.Request, actor memorysvc.Actor) {
+	var req remoteapi.UnlinkRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	s.reply(w)(s.svc.Unlink(actor, memorysvc.UnlinkInput{
+		SourceID: req.SourceID, TargetID: req.TargetID, Type: req.Type,
+	}))
+}
+
+// handleGraph serves the full viewer projection; it is the one response that
+// grows with the store, so it is compressed when the client accepts gzip.
+func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request, actor memorysvc.Actor) {
+	var req remoteapi.GraphRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		gz := gzip.NewWriter(w)
+		defer gz.Close()
+		w = &gzipResponseWriter{ResponseWriter: w, gz: gz}
+	}
+	s.reply(w)(s.svc.Graph(actor, memorysvc.GraphInput{EdgeTypes: req.EdgeTypes}))
+}
+
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) { return g.gz.Write(b) }
 
 func (s *Server) handleForget(w http.ResponseWriter, r *http.Request, actor memorysvc.Actor) {
 	var req remoteapi.ForgetRequest
@@ -264,6 +313,7 @@ type ServeOptions struct {
 	JWTKeyFile  string
 	MaxInsights int
 	OIDC        remoteauth.OIDCConfig
+	UI          bool
 }
 
 func newHTTPServer(addr string, handler http.Handler) *http.Server {
@@ -302,7 +352,7 @@ func serve(ctx context.Context, opts ServeOptions) error {
 		EnforceACL:  true,
 		StoreName:   opts.StoreName,
 	})
-	handler := New(svc, verifier, db).Handler()
+	handler := New(svc, verifier, db).WithUI(opts.UI).Handler()
 	srv := newHTTPServer(opts.Addr, handler)
 	ln, err := listen(opts)
 	if err != nil {
