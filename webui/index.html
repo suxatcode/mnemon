@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mnemon</title>
+</head>
+<body>
+
+<div id="stage" aria-label="Knowledge graph canvas"></div>
+<div id="ring"></div>
+
+<div id="search" class="panel" role="search">
+  <div class="row">
+    <span id="brand">mnemon <small id="store-name"></small></span>
+    <input id="q" type="search" placeholder="Search memories" autocomplete="off" aria-label="Search memories">
+    <button id="clear" type="button" aria-label="Clear search" hidden>Clear</button>
+  </div>
+  <ol id="results" aria-label="Search results"></ol>
+  <div id="nores">No memory matches that query.</div>
+</div>
+
+<div id="top">
+  <span class="seg panel" role="group" aria-label="Where the detail card opens">
+    <button id="m-node" type="button" aria-pressed="true">Card at node</button>
+    <button id="m-side" type="button" aria-pressed="false">Card at side</button>
+  </span>
+  <button id="who" class="chip panel" type="button" title="Signed in; click to change the token"><span class="av" id="who-av">?</span><span id="who-name">no token</span></button>
+</div>
+
+<div id="legend" class="panel">
+  <h2 id="lg-nodes-h">Nodes by category</h2>
+  <ul id="lg-nodes" aria-labelledby="lg-nodes-h"></ul>
+  <div id="lg-score" hidden><div id="ramp"></div><div id="rampl"><span>0 low</span><span>recall score</span><span>1 high</span></div></div>
+  <h2 id="lg-edges-h">Edges by type</h2>
+  <ul id="lg-edges" aria-labelledby="lg-edges-h"></ul>
+</div>
+
+<div id="zoom" class="panel" role="group" aria-label="Zoom">
+  <button id="z-in" type="button" aria-label="Zoom in">+</button>
+  <button id="z-out" type="button" aria-label="Zoom out">&minus;</button>
+  <button id="z-fit" type="button" aria-label="Fit graph" class="mono">fit</button>
+</div>
+
+<div id="hover" class="card panel" aria-hidden="true"></div>
+<div id="detail" class="card panel" role="dialog" aria-label="Selection detail"></div>
+
+<div id="hint" class="panel chip">Click the memory to link to. Esc cancels.</div>
+<div id="toast" class="panel" role="status" aria-live="polite"></div>
+
+<div id="gate" hidden>
+  <form id="gate-card" class="panel">
+    <h1>mnemon graph</h1>
+    <p>Paste your invite token. It stays in this browser and is sent only to this server.</p>
+    <p class="mono muted">kubectl exec deploy/mnemon -- mnemon-server user issue --principal you@…</p>
+    <textarea id="gate-token" rows="4" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…"></textarea>
+    <div class="gate-actions">
+      <span id="gate-err" role="alert"></span>
+      <button class="btn pri" type="submit">Connect</button>
+    </div>
+  </form>
+</div>
+
+<div id="loading" class="panel chip" hidden>Loading graph…</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

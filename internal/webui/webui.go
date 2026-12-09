@@ -52,15 +52,19 @@ func Handler() http.Handler {
 		}
 		if p == "index.html" {
 			w.Header().Set("Cache-Control", "no-cache")
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
-			if _, err := fs.Stat(sub, "index.html"); err != nil {
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				_, _ = w.Write([]byte(placeholder))
-				return
+			// blob: workers run the force layout; data: fonts/images come
+			// with the bundled editor theme.
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; worker-src 'self' blob:; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			// Served directly: http.FileServer would 301 any index.html path.
+			body, err := fs.ReadFile(sub, "index.html")
+			if err != nil {
+				body = []byte(placeholder)
 			}
-		} else {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			_, _ = w.Write(body)
+			return
 		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = "/" + p
 		files.ServeHTTP(w, r2)

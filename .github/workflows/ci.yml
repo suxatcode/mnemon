@@ -47,6 +47,19 @@ jobs:
         with:
           version: v3.16.4
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Build web UI
+        run: make webui
+
+      - name: Web UI tests
+        run: cd webui && npm test
+
       - name: Build
         run: make build build-server
 
