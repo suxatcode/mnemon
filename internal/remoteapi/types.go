@@ -84,6 +84,16 @@ type LinkRequest struct {
 	MetaJSON string  `json:"meta_json"`
 }
 
+type UnlinkRequest struct {
+	SourceID string `json:"source_id"`
+	TargetID string `json:"target_id"`
+	Type     string `json:"type"`
+}
+
+type GraphRequest struct {
+	EdgeTypes []string `json:"edge_types,omitempty"`
+}
+
 type ForgetRequest struct {
 	ID string `json:"id"`
 }

@@ -99,6 +99,40 @@ func (s *Service) Link(actor Actor, req LinkInput) (Result, error) {
 	}, nil)
 }
 
+type UnlinkInput struct {
+	SourceID string
+	TargetID string
+	Type     string
+}
+
+// Unlink removes a typed edge between two insights, both direction rows.
+// Dangling edges (endpoints already forgotten) may be unlinked too, so the
+// graph can be cleaned up after a forget.
+func (s *Service) Unlink(actor Actor, req UnlinkInput) (Result, error) {
+	if err := s.assertWritable(); err != nil {
+		return Result{}, err
+	}
+	edgeType := model.EdgeType(req.Type)
+	if !model.ValidEdgeTypes[edgeType] {
+		return Result{}, fmt.Errorf("invalid edge type %q; valid: temporal, semantic, causal, entity", req.Type)
+	}
+	if req.SourceID == "" || req.TargetID == "" {
+		return Result{}, fmt.Errorf("source_id and target_id are required")
+	}
+	for _, pair := range [][2]string{{req.SourceID, req.TargetID}, {req.TargetID, req.SourceID}} {
+		if err := s.db.DeleteEdge(pair[0], pair[1], edgeType); err != nil {
+			return Result{}, err
+		}
+	}
+	s.db.LogOp("unlink", req.SourceID, fmt.Sprintf("principal=%s %s→%s type=%s", actor.Principal, truncID(req.SourceID), truncID(req.TargetID), edgeType))
+	return s.encode(map[string]any{
+		"status":    "unlinked",
+		"source_id": req.SourceID,
+		"target_id": req.TargetID,
+		"edge_type": edgeType,
+	}, nil)
+}
+
 type ForgetInput struct {
 	ID string
 }

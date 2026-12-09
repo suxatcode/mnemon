@@ -1,6 +1,7 @@
 package remoteserver
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -47,6 +48,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/recall", s.auth(s.handleRecall))
 	mux.HandleFunc("POST /v1/search", s.auth(s.handleSearch))
 	mux.HandleFunc("POST /v1/link", s.auth(s.handleLink))
+	mux.HandleFunc("POST /v1/unlink", s.auth(s.handleUnlink))
+	mux.HandleFunc("POST /v1/graph", s.auth(s.handleGraph))
 	mux.HandleFunc("POST /v1/forget", s.auth(s.handleForget))
 	mux.HandleFunc("POST /v1/log", s.auth(s.handleLog))
 	mux.HandleFunc("POST /v1/related", s.auth(s.handleRelated))
@@ -136,6 +139,39 @@ func (s *Server) handleLink(w http.ResponseWriter, r *http.Request, actor memory
 		SourceID: req.SourceID, TargetID: req.TargetID, Type: req.Type, Weight: req.Weight, MetaJSON: req.MetaJSON,
 	}))
 }
+
+func (s *Server) handleUnlink(w http.ResponseWriter, r *http.Request, actor memorysvc.Actor) {
+	var req remoteapi.UnlinkRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	s.reply(w)(s.svc.Unlink(actor, memorysvc.UnlinkInput{
+		SourceID: req.SourceID, TargetID: req.TargetID, Type: req.Type,
+	}))
+}
+
+// handleGraph serves the full viewer projection; it is the one response that
+// grows with the store, so it is compressed when the client accepts gzip.
+func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request, actor memorysvc.Actor) {
+	var req remoteapi.GraphRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		gz := gzip.NewWriter(w)
+		defer gz.Close()
+		w = &gzipResponseWriter{ResponseWriter: w, gz: gz}
+	}
+	s.reply(w)(s.svc.Graph(actor, memorysvc.GraphInput{EdgeTypes: req.EdgeTypes}))
+}
+
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) { return g.gz.Write(b) }
 
 func (s *Server) handleForget(w http.ResponseWriter, r *http.Request, actor memorysvc.Actor) {
 	var req remoteapi.ForgetRequest

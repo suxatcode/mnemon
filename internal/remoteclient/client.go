@@ -124,6 +124,12 @@ func (c *Client) Search(req remoteapi.SearchRequest) (*remoteapi.Response, error
 func (c *Client) Link(req remoteapi.LinkRequest) (*remoteapi.Response, error) {
 	return c.call("/v1/link", req)
 }
+func (c *Client) Unlink(req remoteapi.UnlinkRequest) (*remoteapi.Response, error) {
+	return c.call("/v1/unlink", req)
+}
+func (c *Client) Graph(req remoteapi.GraphRequest) (*remoteapi.Response, error) {
+	return c.call("/v1/graph", req)
+}
 func (c *Client) Forget(req remoteapi.ForgetRequest) (*remoteapi.Response, error) {
 	return c.call("/v1/forget", req)
 }
