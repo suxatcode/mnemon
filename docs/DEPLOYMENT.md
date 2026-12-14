@@ -50,32 +50,21 @@ helm upgrade --install mnemon ./mnemon-server -f ./mnemon-server/values-aws.yaml
   --set hostname=mnemon.example.com --set ingress.className=nginx
 ```
 
-**JWT:** create `mnemon-jwt` before install. Do not use the chart-generated key.
+**Login:** people register with email and password. No signing key. `mnemon-server user revoke` disables a principal and revokes their tokens.
 
-```bash
-mnemon-server jwt keygen --out jwt.key    # once; ≥32 bytes
-mnemon-server user issue --database-url "$MNEMON_DATABASE_URL" --jwt-key ./jwt.key \
-  --principal alice@team --role user --server mnemon.example.com --out invite.json
-mnemon-server user revoke --database-url "$MNEMON_DATABASE_URL" --principal bob@team
-```
-
-Rotation is a flag day: new `jwt.key` → restart pods → re-issue everyone. Revoke is per-principal and does not rotate the key.
-
-**OIDC (optional).** Invite JWTs stay the default. Set `oidc.enabled` to also accept RS256/ES256 **access tokens** from any OpenID provider. The token `aud` must be the API audience (not the CLI client id). ID tokens and opaque tokens are rejected. The access-token lifetime is the logout window: the IdP session ending does not revoke a token the gateway already accepted. `mnemon-server user revoke` does.
-
-Auto provision (`oidc.provision=auto`, the default) creates a `user` principal on first valid token, and it refuses to start unless `oidc.allowClaim` and `oidc.allowValue` name a group or role the token must carry. `provision=allowlist` admits only rows created with `mnemon-server user add`. A disabled principal is always rejected.
+**External issuer (optional).** Set `oidc.enabled` to send the authorize redirect to that issuer. The server checks the issuer's access token with RFC 7662 introspection. It does not fetch JWKS.
 
 ```yaml
 oidc:
   enabled: true
   issuer: https://idp.example/realms/mnemon
-  audience: mnemon
-  jwksUrl: http://idp.internal/jwks   # optional, when the pod cannot fetch the public issuer
+  clientId: mnemon
+  clientSecret: ""
   allowClaim: groups
   allowValue: mnemon-users
 ```
 
-`--oidc-jwks-url` is the in-cluster JWKS. Token `iss` stays the browser-facing issuer. Clients log in with `mnemon auth login --oidc` (authorization code + PKCE). See [Usage](USAGE.md).
+Built-in registration stays available unless `auth.registration` is false. See [Usage](USAGE.md).
 
 **TODO (not in chart):** NetworkPolicy (Ingress/mesh only) and `readOnlyRootFilesystem: true` (add `emptyDir` at `/tmp`). ServiceMonitor, rate limit.
 

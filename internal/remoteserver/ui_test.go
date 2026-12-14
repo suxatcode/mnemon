@@ -18,9 +18,7 @@ func TestUIGate(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 	svc := memorysvc.New(db, memorysvc.Options{EnforceACL: true, MaxInsights: 100, StoreName: "default"})
-	key := []byte("0123456789abcdef0123456789abcdef")
-
-	off := httptest.NewServer(New(svc, remoteauth.StoreVerifier{DB: db, Key: key}, db).Handler())
+	off := httptest.NewServer(New(svc, remoteauth.OpaqueVerifier{DB: db}, db).Handler())
 	t.Cleanup(off.Close)
 	for _, path := range []string{"/ui/", "/"} {
 		resp, err := http.Get(off.URL + path)
@@ -33,7 +31,7 @@ func TestUIGate(t *testing.T) {
 		}
 	}
 
-	on := httptest.NewServer(New(svc, remoteauth.StoreVerifier{DB: db, Key: key}, db).WithUI(true).Handler())
+	on := httptest.NewServer(New(svc, remoteauth.OpaqueVerifier{DB: db}, db).WithUI(true).Handler())
 	t.Cleanup(on.Close)
 	resp, err := http.Get(on.URL + "/ui/")
 	if err != nil {

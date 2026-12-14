@@ -48,6 +48,7 @@ type RemoteConfig struct {
 	Issuer      string `json:"issuer,omitempty"`
 	ClientID    string `json:"client_id,omitempty"`
 	RefreshFile string `json:"refresh_file,omitempty"`
+	ExpiresAt   string `json:"expires_at,omitempty"`
 }
 
 type RememberRequest struct {

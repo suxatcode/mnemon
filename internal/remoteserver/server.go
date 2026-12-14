@@ -19,8 +19,8 @@ import (
 	"github.com/suxatcode/mnemon/internal/memorysvc"
 	"github.com/suxatcode/mnemon/internal/remoteapi"
 	"github.com/suxatcode/mnemon/internal/remoteauth"
-	"github.com/suxatcode/mnemon/internal/webui"
 	"github.com/suxatcode/mnemon/internal/store"
+	"github.com/suxatcode/mnemon/internal/webui"
 )
 
 const (
@@ -34,11 +34,12 @@ type Server struct {
 	svc      *memorysvc.Service
 	verifier remoteauth.Verifier
 	db       *store.DB
+	oauth    *remoteauth.OAuth
 	ui       bool
 }
 
 func New(svc *memorysvc.Service, verifier remoteauth.Verifier, db *store.DB) *Server {
-	return &Server{svc: svc, verifier: verifier, db: db}
+	return &Server{svc: svc, verifier: verifier, db: db, oauth: remoteauth.NewOAuth(db)}
 }
 
 // WithUI toggles serving the embedded graph viewer under /ui/.
@@ -49,6 +50,7 @@ func (s *Server) WithUI(enabled bool) *Server {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.oauthRoutes(mux)
 	if s.ui {
 		mux.Handle("GET /ui/", webui.Handler())
 		mux.Handle("GET /ui", http.RedirectHandler("/ui/", http.StatusMovedPermanently))
@@ -95,7 +97,11 @@ func (s *Server) auth(next authedHandler) http.HandlerFunc {
 			writeErr(w, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
-		ident, err := s.verifier.Verify(strings.TrimPrefix(header, "Bearer "))
+		raw := strings.TrimPrefix(header, "Bearer ")
+		ident, err := s.verifier.Verify(raw)
+		if err != nil && s.oauth != nil && s.oauth.External != nil {
+			ident, err = s.oauth.External.Verify(r.Context(), s.db, raw)
+		}
 		if err != nil {
 			writeErr(w, http.StatusUnauthorized, err.Error())
 			return
@@ -303,17 +309,17 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 type ServeOptions struct {
-	Addr        string
-	TLSCert     string
-	TLSKey      string
-	DataDir     string
-	StoreName   string
-	DatabaseURL string
-	EmbedModel  string
-	JWTKeyFile  string
-	MaxInsights int
-	OIDC        remoteauth.OIDCConfig
-	UI          bool
+	Addr         string
+	TLSCert      string
+	TLSKey       string
+	DataDir      string
+	StoreName    string
+	DatabaseURL  string
+	EmbedModel   string
+	MaxInsights  int
+	Registration bool
+	External     *remoteauth.ExternalOIDC
+	UI           bool
 }
 
 func newHTTPServer(addr string, handler http.Handler) *http.Server {
@@ -338,10 +344,6 @@ func serve(ctx context.Context, opts ServeOptions) error {
 		return fmt.Errorf("open store: %w", err)
 	}
 	defer db.Close()
-	verifier, err := remoteauth.NewVerifier(db, opts.JWTKeyFile, opts.OIDC)
-	if err != nil {
-		return err
-	}
 	max := opts.MaxInsights
 	if max <= 0 {
 		max = store.MaxInsightsFromEnv(store.ServerDefaultMaxInsights)
@@ -352,7 +354,10 @@ func serve(ctx context.Context, opts ServeOptions) error {
 		EnforceACL:  true,
 		StoreName:   opts.StoreName,
 	})
-	handler := New(svc, verifier, db).WithUI(opts.UI).Handler()
+	srvApp := New(svc, remoteauth.OpaqueVerifier{DB: db}, db).WithUI(opts.UI)
+	srvApp.oauth.Registration = opts.Registration
+	srvApp.oauth.External = opts.External
+	handler := srvApp.Handler()
 	srv := newHTTPServer(opts.Addr, handler)
 	ln, err := listen(opts)
 	if err != nil {

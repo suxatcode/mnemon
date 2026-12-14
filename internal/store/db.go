@@ -489,6 +489,48 @@ CREATE TABLE IF NOT EXISTS issued_tokens (
     FOREIGN KEY (principal) REFERENCES principals(principal)
 );
 CREATE INDEX IF NOT EXISTS idx_issued_tokens_principal ON issued_tokens(principal);
+
+CREATE TABLE IF NOT EXISTS credentials (
+    principal     TEXT PRIMARY KEY REFERENCES principals(principal),
+    password_hash TEXT NOT NULL,
+    created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash      TEXT PRIMARY KEY,
+    principal      TEXT NOT NULL,
+    client_id      TEXT NOT NULL,
+    redirect_uri   TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    expires_at     TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    token_hash TEXT PRIMARY KEY,
+    principal  TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked    INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS browser_sessions (
+    token_hash TEXT PRIMARY KEY,
+    principal  TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_txns (
+    state          TEXT PRIMARY KEY,
+    client_id      TEXT NOT NULL,
+    redirect_uri   TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    return_state   TEXT NOT NULL DEFAULT '',
+    idp_verifier   TEXT NOT NULL DEFAULT '',
+    expires_at     TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
 `, oplogID)
 }
 

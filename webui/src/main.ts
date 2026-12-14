@@ -1,5 +1,5 @@
 import "./style.css";
-import { api, clearToken, getToken, principalFromToken, setToken, setUnauthorizedHandler } from "./api";
+import { api, clearToken, exchangeCode, getPrincipal, getToken, passwordAuth, setPrincipal, setToken, setUnauthorizedHandler } from "./api";
 import {
   deselect,
   drawDetail,
@@ -111,35 +111,60 @@ function applyRoute(r: Route): void {
   toast("That edge is not in the graph any more.");
 }
 
-/* ---- token gate ---- */
+/* ---- sign-in ---- */
+
+let registering = false;
 
 function showGate(message = ""): void {
   $("#gate-err").textContent = message;
   $("#gate").hidden = false;
-  $<HTMLTextAreaElement>("#gate-token").focus();
+  $<HTMLInputElement>("#gate-email").focus();
 }
 
 function updateWho(): void {
-  const token = getToken();
-  S.principal = token ? principalFromToken(token) || "signed in" : "";
-  $("#who-name").textContent = S.principal || "no token";
+  S.principal = getPrincipal();
+  $("#who-name").textContent = S.principal || "signed out";
   $("#who-av").textContent = (S.principal[0] ?? "?").toUpperCase();
 }
 
 async function connect(token: string): Promise<void> {
   setToken(token);
   try {
-    await api.status();
+    const status = await api.status();
+    if (status.principal) setPrincipal(status.principal);
   } catch (err) {
     clearToken();
     updateWho();
-    showGate(err instanceof Error ? err.message : "Token rejected.");
+    showGate(err instanceof Error ? err.message : "Sign-in failed.");
     return;
   }
   updateWho();
   $("#gate").hidden = true;
   await loadGraphData();
   applyRoute(parseRoute(location.hash));
+}
+
+function redirectURI(): string {
+  return location.origin + "/ui/callback";
+}
+
+async function beginLogin(): Promise<void> {
+  const verifier = crypto.getRandomValues(new Uint8Array(32));
+  const raw = btoa(String.fromCharCode(...verifier)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  sessionStorage.setItem("mnemon.verifier", raw);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const state = crypto.randomUUID();
+  sessionStorage.setItem("mnemon.state", state);
+  const q = new URLSearchParams({
+    response_type: "code",
+    client_id: "mnemon-web",
+    redirect_uri: redirectURI(),
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state,
+  });
+  location.href = "/oauth/authorize?" + q.toString();
 }
 
 /* ---- bootstrap ---- */
@@ -210,18 +235,74 @@ function boot(): void {
   legend(refresh);
   onRoute(applyRoute);
 
-  setUnauthorizedHandler(() => showGate("The server rejected the token (expired or revoked)."));
+  setUnauthorizedHandler(() => {
+    clearToken();
+    updateWho();
+    showGate("The server rejected the session. Sign in again.");
+  });
+  $("#gate-switch").addEventListener("click", () => {
+    registering = !registering;
+    $("#gate-copy").textContent = registering
+      ? "Create an account with the email your notes are stored under."
+      : "Sign in with the email your notes are already stored under.";
+    $("#gate-submit").textContent = registering ? "Create account" : "Sign in";
+    $("#gate-switch").textContent = registering ? "I already have an account" : "Create account";
+    $<HTMLInputElement>("#gate-password").autocomplete = registering ? "new-password" : "current-password";
+  });
   $("#gate-card").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const token = $<HTMLTextAreaElement>("#gate-token").value.trim();
-    if (token) void connect(token);
+    const email = $<HTMLInputElement>("#gate-email").value.trim();
+    const password = $<HTMLInputElement>("#gate-password").value;
+    void (async () => {
+      try {
+        const principal = await passwordAuth(registering ? "/oauth/register" : "/oauth/login", email, password);
+        setPrincipal(principal);
+        const next = new URLSearchParams(location.search).get("next");
+        if (next) location.href = next;
+        else await beginLogin();
+      } catch (err) {
+        $("#gate-err").textContent = err instanceof Error ? err.message : "Sign-in failed.";
+      }
+    })();
   });
-  $("#who").addEventListener("click", () => showGate());
+  $("#who").addEventListener("click", () => {
+    clearToken();
+    void fetch("/oauth/logout", { method: "POST" });
+    updateWho();
+    showGate();
+  });
 
   updateWho();
+  void resume();
+}
+
+async function resume(): Promise<void> {
+  const params = new URLSearchParams(location.search);
+  const code = params.get("code");
+  if (code) {
+    const verifier = sessionStorage.getItem("mnemon.verifier") ?? "";
+    const state = sessionStorage.getItem("mnemon.state");
+    if (state && params.get("state") !== state) {
+      showGate("Sign-in did not match this browser. Try again.");
+      return;
+    }
+    try {
+      const pair = await exchangeCode(code, verifier, redirectURI());
+      history.replaceState(null, "", location.pathname);
+      if (pair.principal) setPrincipal(pair.principal);
+      await connect(pair.access_token);
+    } catch (err) {
+      showGate(err instanceof Error ? err.message : "Sign-in failed.");
+    }
+    return;
+  }
+  if (location.pathname.endsWith("/login")) {
+    showGate();
+    return;
+  }
   const token = getToken();
-  if (token) void connect(token);
-  else showGate();
+  if (token) await connect(token);
+  else await beginLogin();
 }
 
 function refreshAfterSearch(): void {

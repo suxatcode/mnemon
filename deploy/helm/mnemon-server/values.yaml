@@ -36,8 +36,6 @@ persistence:
 
 server:
   addr: ":7443"
-  # HS256 signing key only (key jwt.key by default). Independent of TLS so
-  # External Secrets / AWS Secrets Manager can own the JWT secret.
   existingSecret: ""
   jwtKeyKey: jwt.key
   tlsCertKey: tls.crt
@@ -79,7 +77,11 @@ certManager:
   renewBefore: ""
   annotations: {}
 
-# Opt-in OIDC access-token login. Off by default, so installs keep invite JWTs only.
+# Built-in email registration. Turn off when an external issuer is the only login.
+auth:
+  registration: true
+
+# Optional external issuer. Tokens are checked by introspection, not JWKS.
 # Auto provision requires allowClaim and allowValue. Use provision=allowlist to
 # admit only principals created with `mnemon-server user add`.
 # Serve the embedded graph viewer under /ui/ (the image ships it; /v1 stays
@@ -90,13 +92,11 @@ ui:
 oidc:
   enabled: false
   issuer: ""
-  audience: ""
-  jwksUrl: ""
+  clientId: ""
+  clientSecret: ""
   principalClaim: preferred_username
   allowClaim: ""
   allowValue: ""
-  roleClaim: ""
-  orgValue: ""
   provision: auto
 
 # External Postgres DSN. Never creates a Postgres StatefulSet or PVC.

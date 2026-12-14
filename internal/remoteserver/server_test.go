@@ -77,13 +77,12 @@ func TestHTTPAuthRememberRecallAndHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	key := []byte("0123456789abcdef0123456789abcdef")
-	token, _, err := remoteauth.Issuer{DB: db, Key: key}.Issue("alice@example.com", model.RoleUser, time.Hour)
+	token, _, err := remoteauth.IssueOpaque(db, "alice@example.com", model.RoleUser, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := memorysvc.New(db, memorysvc.Options{EnforceACL: true, MaxInsights: 1000, StoreName: "default"})
-	handler := New(svc, remoteauth.StoreVerifier{DB: db, Key: key}, db).Handler()
+	handler := New(svc, remoteauth.OpaqueVerifier{DB: db}, db).Handler()
 
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		MinVersion:   tls.VersionTLS12,
@@ -221,12 +220,11 @@ func TestJWTRevoked(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	key := []byte("0123456789abcdef0123456789abcdef")
-	token, ident, err := remoteauth.Issuer{DB: db, Key: key}.Issue("carol", model.RoleUser, time.Hour)
+	token, ident, err := remoteauth.IssueOpaque(db, "carol", model.RoleUser, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := remoteauth.StoreVerifier{DB: db, Key: key}
+	v := remoteauth.OpaqueVerifier{DB: db}
 	if _, err := v.Verify(token); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +242,7 @@ func TestReadyFailsWhenDBClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := memorysvc.New(db, memorysvc.Options{EnforceACL: true})
-	handler := New(svc, remoteauth.StoreVerifier{DB: db, Key: []byte("0123456789abcdef0123456789abcdef")}, db).Handler()
+	handler := New(svc, remoteauth.OpaqueVerifier{DB: db}, db).Handler()
 	db.Close()
 	req := httptest.NewRequest(http.MethodGet, "/ready", nil)
 	rec := httptest.NewRecorder()
@@ -281,13 +279,12 @@ func TestRememberPrincipalComesFromJWTOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	key := []byte("0123456789abcdef0123456789abcdef")
-	token, _, err := remoteauth.Issuer{DB: db, Key: key}.Issue("alice@team", model.RoleUser, time.Hour)
+	token, _, err := remoteauth.IssueOpaque(db, "alice@team", model.RoleUser, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := memorysvc.New(db, memorysvc.Options{EnforceACL: true, MaxInsights: 100})
-	handler := New(svc, remoteauth.StoreVerifier{DB: db, Key: key}, db).Handler()
+	handler := New(svc, remoteauth.OpaqueVerifier{DB: db}, db).Handler()
 	body := `{"content":"jwt owner check about widgets","category":"fact","importance":3,"no_diff":true,"principal":"eve@evil"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/remember", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -347,7 +344,7 @@ func TestHealthOK(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	handler := New(memorysvc.New(db, memorysvc.Options{}), remoteauth.StoreVerifier{DB: db, Key: []byte("0123456789abcdef0123456789abcdef")}, db).Handler()
+	handler := New(memorysvc.New(db, memorysvc.Options{}), remoteauth.OpaqueVerifier{DB: db}, db).Handler()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -371,18 +368,14 @@ func TestHTTPServerTimeouts(t *testing.T) {
 
 func TestServeGracefulShutdown(t *testing.T) {
 	dir := t.TempDir()
-	keyPath := filepath.Join(dir, "jwt.key")
-	if err := os.WriteFile(keyPath, []byte("0123456789abcdef0123456789abcdef\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() {
 		errc <- serve(ctx, ServeOptions{
-			Addr:        "127.0.0.1:0",
-			DataDir:     dir,
-			JWTKeyFile:  keyPath,
-			MaxInsights: 100,
+			Addr:         "127.0.0.1:0",
+			DataDir:      dir,
+			MaxInsights:  100,
+			Registration: true,
 		})
 	}()
 	time.Sleep(200 * time.Millisecond)

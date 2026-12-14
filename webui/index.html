@@ -25,7 +25,7 @@
     <button id="m-node" type="button" aria-pressed="true">Card at node</button>
     <button id="m-side" type="button" aria-pressed="false">Card at side</button>
   </span>
-  <button id="who" class="chip panel" type="button" title="Signed in; click to change the token"><span class="av" id="who-av">?</span><span id="who-name">no token</span></button>
+  <button id="who" class="chip panel" type="button" title="Signed in; click to sign out"><span class="av" id="who-av">?</span><span id="who-name">signed out</span></button>
 </div>
 
 <div id="legend" class="panel">
@@ -50,13 +50,14 @@
 
 <div id="gate" hidden>
   <form id="gate-card" class="panel">
-    <h1>mnemon graph</h1>
-    <p>Paste your invite token. It stays in this browser and is sent only to this server.</p>
-    <p class="mono muted">kubectl exec deploy/mnemon -- mnemon-server user issue --principal you@…</p>
-    <textarea id="gate-token" rows="4" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…"></textarea>
+    <h1>mnemon</h1>
+    <p id="gate-copy">Sign in with the email your notes are already stored under.</p>
+    <input id="gate-email" type="email" autocomplete="username" required placeholder="you@netrtl.com">
+    <input id="gate-password" type="password" autocomplete="current-password" required minlength="8" placeholder="password">
     <div class="gate-actions">
       <span id="gate-err" role="alert"></span>
-      <button class="btn pri" type="submit">Connect</button>
+      <button class="btn" id="gate-switch" type="button">Create account</button>
+      <button class="btn pri" id="gate-submit" type="submit">Sign in</button>
     </div>
   </form>
 </div>

@@ -6,7 +6,7 @@ Probes: GET /health  GET /ready
 Database: {{ if include "mnemon-server.useExternalDatabase" . }}external Postgres DSN{{ else }}SQLite (single replica; the only in-chart volume){{ end }}
 Replicas: {{ include "mnemon-server.replicas" . }}
 Max insights (per principal, personal layer): {{ .Values.maxInsights }}
-JWT secret: {{ include "mnemon-server.jwtSecretName" . }}
+Login: email and password at /ui/ (registration {{ .Values.auth.registration }})
 {{- $hostname := include "mnemon-server.hostname" . }}
 {{- if $hostname }}
 Hostname: {{ $hostname }}
@@ -23,48 +23,16 @@ Ingress class: {{ .Values.ingress.className | default "(cluster default)" }}
 cert-manager issuer: {{ .Values.certManager.issuerKind }}/{{ .Values.certManager.issuerName }}
 {{- end }}
 
-Issue a user (no restart required). In-pod `MNEMON_DATA_DIR=/data` and, when using Postgres, `MNEMON_DATABASE_URL` already match `serve` — omit `--data-dir` unless you overrode the store path.
+People register in the web UI, or the CLI opens that same login:
 
-{{- $svc := printf "%s:%v" (include "mnemon-server.fullname" .) .Values.service.port }}
-{{- $target := $svc }}
-{{- if $hostname }}
-{{- $target = $hostname }}
-{{- else if not .Values.server.tls.enabled }}
-{{- $target = printf "http://%s" $svc }}
-{{- end }}
-
-  kubectl exec -it deploy/{{ include "mnemon-server.fullname" . }} -- \
-    mnemon-server user issue \
-      --principal alice@team --role user \
-      --server {{ $target }} \
-      --jwt-key /config/{{ .Values.server.jwtKeyKey }} \
-      {{- if $hostname }}
-      --server-name {{ $hostname }} \
-      {{- else if .Values.server.tls.enabled }}
-      --server-name {{ include "mnemon-server.fullname" . }} \
-      {{- end }}
-      {{- if and .Values.server.tls.enabled (include "mnemon-server.mountCA" .) }}
-      --ca-file /config/ca.crt \
-      {{- end }}
-      --out -
-
-Then on the client: mnemon auth login --default invite.json
-
-From a workstation that can reach Postgres (no kubectl), copy `jwt.key` and the DSN:
-
-  mnemon-server user issue \
-    --database-url "$MNEMON_DATABASE_URL" \
-    --jwt-key ./jwt.key \
-    --principal alice@team --role user \
-    --server {{ $target }} \
-    --out invite.json
+  mnemon auth login --server {{ $hostname | default (include "mnemon-server.fullname" .) }} --default
 
 Revoke every token for a principal (takes effect immediately):
 
   kubectl exec deploy/{{ include "mnemon-server.fullname" . }} -- \
     mnemon-server user revoke --principal bob@team
 
-Postgres is always external. Production: values-aws.yaml (Ingress + cert-manager, HTTP pods), values-istio.yaml (mesh Gateway, HTTP pods), or values-rds.yaml (DSN only). Users live in Postgres (`principals` and `issued_tokens` tables). Adding a user is an INSERT plus JWT issue; no pod restart. Rotating `jwt.key` invalidates every existing token — re-issue after a key change.
+Postgres is always external. Production: values-aws.yaml (Ingress + cert-manager, HTTP pods), values-istio.yaml (mesh Gateway, HTTP pods), or values-rds.yaml (DSN only). Users live in Postgres. Registering an email that already has notes keeps those notes.
 {{- if .Values.ingress.enabled }}
 
 Ingress host: {{ $hostname | default "(all hosts)" }}

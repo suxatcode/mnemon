@@ -34,13 +34,12 @@ func TestGraphAndUnlinkHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	key := []byte("0123456789abcdef0123456789abcdef")
-	token, _, err := remoteauth.Issuer{DB: db, Key: key}.Issue("alice@example.com", model.RoleUser, time.Hour)
+	token, _, err := remoteauth.IssueOpaque(db, "alice@example.com", model.RoleUser, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := memorysvc.New(db, memorysvc.Options{EnforceACL: true, MaxInsights: 1000, StoreName: "default"})
-	handler := New(svc, remoteauth.StoreVerifier{DB: db, Key: key}, db).Handler()
+	handler := New(svc, remoteauth.OpaqueVerifier{DB: db}, db).Handler()
 
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		MinVersion:   tls.VersionTLS12,

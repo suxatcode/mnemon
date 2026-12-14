@@ -92,7 +92,7 @@ func TestHelmChartSourceHasNoUsersJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(dep)
-	for _, want := range []string{"/health", "/ready", "--jwt-key", "MNEMON_DATABASE_URL", "--max-insights", "projected:", "MNEMON_DATA_DIR"} {
+	for _, want := range []string{"/health", "/ready", "--registration", "MNEMON_DATABASE_URL", "--max-insights", "projected:", "MNEMON_DATA_DIR"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("deployment.yaml missing %q", want)
 		}
@@ -191,8 +191,8 @@ func TestHelmTemplateModes(t *testing.T) {
 	if !strings.Contains(out, "path: /health") || !strings.Contains(out, "path: /ready") {
 		t.Fatal("probes missing")
 	}
-	if !strings.Contains(out, "jwt.key") {
-		t.Fatal("jwt key missing from default render")
+	if strings.Contains(out, "jwt.key") || strings.Contains(out, "--jwt-key") {
+		t.Fatal("default render must not mint or mount a signing key")
 	}
 	if !strings.Contains(out, "app.kubernetes.io/component: server") {
 		t.Fatal("server pods/service must set component=server")
@@ -267,14 +267,11 @@ func TestHelmTemplateModes(t *testing.T) {
 		"--set", "fullnameOverride=mnemon",
 		"--set", "server.existingSecret=mnemon-jwt",
 	)
-	if !strings.Contains(jwtOut, "name: mnemon-jwt") {
-		t.Fatal("JWT existingSecret should be mounted")
+	if strings.Contains(jwtOut, "name: mnemon-jwt") || strings.Contains(jwtOut, "--jwt-key") {
+		t.Fatal("signing key secret must not be mounted")
 	}
 	if !strings.Contains(jwtOut, "name: mnemon-tls") {
-		t.Fatal("JWT existingSecret should still generate a TLS secret")
-	}
-	if strings.Contains(jwtOut, "name: mnemon-app") {
-		t.Fatal("JWT existingSecret should not generate the default app secret")
+		t.Fatal("in-pod TLS should still generate a TLS secret")
 	}
 
 	urlPlusJWT := helmTemplate(t,
@@ -290,7 +287,6 @@ func TestHelmTemplateModes(t *testing.T) {
 	for _, want := range []string{
 		"kind: Ingress",
 		"kind: Certificate",
-		"name: mnemon-jwt",
 		"secretName: mnemon-tls",
 		"name: mnemon-db",
 		"mnemon.example.com",
@@ -396,22 +392,19 @@ func TestHelmOIDCIsOptIn(t *testing.T) {
 	if strings.Contains(def, "--oidc-issuer") {
 		t.Fatal("default render must not enable OIDC")
 	}
-	if !strings.Contains(def, "--jwt-key") {
-		t.Fatal("default render must still pass --jwt-key")
+	if strings.Contains(def, "--jwt-key") {
+		t.Fatal("default render must not pass --jwt-key")
 	}
 	on := helmTemplate(t,
 		"--set", "oidc.enabled=true",
 		"--set", "oidc.issuer=https://idp.example/realms/mnemon",
-		"--set", "oidc.audience=mnemon",
-		"--set", "oidc.jwksUrl=http://idp.example/jwks",
+		"--set", "oidc.clientId=mnemon",
 		"--set", "oidc.allowClaim=groups",
 		"--set", "oidc.allowValue=mnemon-users",
 	)
 	for _, want := range []string{
-		"--jwt-key",
 		"--oidc-issuer=https://idp.example/realms/mnemon",
-		"--oidc-audience=mnemon",
-		"--oidc-jwks-url=http://idp.example/jwks",
+		"--oidc-client-id=mnemon",
 		"--oidc-allow-claim=groups",
 		"--oidc-allow-value=mnemon-users",
 	} {
@@ -422,7 +415,7 @@ func TestHelmOIDCIsOptIn(t *testing.T) {
 	allow := helmTemplate(t,
 		"--set", "oidc.enabled=true",
 		"--set", "oidc.issuer=https://idp.example/realms/mnemon",
-		"--set", "oidc.audience=mnemon",
+		"--set", "oidc.clientId=mnemon",
 		"--set", "oidc.provision=allowlist",
 	)
 	if !strings.Contains(allow, "--oidc-provision=allowlist") {
