@@ -62,6 +62,7 @@ export class ApiError extends Error {
 }
 
 const TOKEN_KEY = "mnemon.token";
+const PRINCIPAL_KEY = "mnemon.principal";
 
 export function getToken(): string | null {
   try {
@@ -82,18 +83,53 @@ export function setToken(token: string): void {
 export function clearToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(PRINCIPAL_KEY);
   } catch {
     /* ignore */
   }
 }
 
-/** Display-only principal from the JWT payload; the server never trusts this. */
-export function principalFromToken(token: string): string {
+export async function passwordAuth(path: "/oauth/login" | "/oauth/register", email: string, password: string): Promise<string> {
+  const resp = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = (await resp.json().catch(() => ({}))) as { principal?: string; error?: string };
+  if (!resp.ok) throw new ApiError(body.error ?? "sign-in failed", resp.status);
+  return body.principal ?? email;
+}
+
+export async function exchangeCode(code: string, verifier: string, redirectURI: string): Promise<{ access_token: string; principal: string }> {
+  const resp = await fetch("/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      client_id: "mnemon-web",
+      redirect_uri: redirectURI,
+    }),
+  });
+  const body = (await resp.json().catch(() => ({}))) as { access_token?: string; principal?: string; error?: string };
+  if (!resp.ok || !body.access_token) throw new ApiError(body.error ?? "token exchange failed", resp.status);
+  return { access_token: body.access_token, principal: body.principal ?? "" };
+}
+
+export function getPrincipal(): string {
   try {
-    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof payload.sub === "string" ? payload.sub : "";
+    return localStorage.getItem(PRINCIPAL_KEY) ?? "";
   } catch {
     return "";
+  }
+}
+
+export function setPrincipal(principal: string): void {
+  try {
+    localStorage.setItem(PRINCIPAL_KEY, principal);
+  } catch {
+    /* private mode */
   }
 }
 

@@ -94,7 +94,7 @@ func LoginOIDC(ctx context.Context, req OIDCLoginRequest) (remoteapi.RemoteConfi
 		req.Name = "team"
 	}
 	if req.PrincipalClaim == "" {
-		req.PrincipalClaim = defaultPrincipalClaim
+		req.PrincipalClaim = "preferred_username"
 	}
 	if req.DataDir == "" {
 		return remoteapi.RemoteConfig{}, fmt.Errorf("data dir is required")
@@ -116,7 +116,7 @@ func LoginOIDC(ctx context.Context, req OIDCLoginRequest) (remoteapi.RemoteConfi
 	}
 	redirect := "http://" + ln.Addr().String() + "/callback"
 	verifier := oauth2.GenerateVerifier()
-	state, err := randomJTI()
+	state, err := NewState()
 	if err != nil {
 		ln.Close()
 		return remoteapi.RemoteConfig{}, err
@@ -270,6 +270,9 @@ func FreshAccessToken(ctx context.Context, remote remoteapi.RemoteConfig) (strin
 		return "", fmt.Errorf("read token file: %w", err)
 	}
 	access := strings.TrimSpace(string(raw))
+	if remote.Auth == "oauth" {
+		return refreshOAuth(ctx, remote, access)
+	}
 	if remote.Auth != "oidc" {
 		return access, nil
 	}
@@ -319,6 +322,50 @@ func FreshAccessToken(ctx context.Context, remote remoteapi.RemoteConfig) (strin
 		return "", err
 	}
 	return tok.AccessToken, nil
+}
+
+func refreshOAuth(ctx context.Context, remote remoteapi.RemoteConfig, access string) (string, error) {
+	if remote.ExpiresAt != "" {
+		exp, err := time.Parse(time.RFC3339, remote.ExpiresAt)
+		if err == nil && time.Until(exp) > accessRefreshSkew {
+			return access, nil
+		}
+	}
+	if remote.RefreshFile == "" {
+		return access, nil
+	}
+	refreshRaw, err := os.ReadFile(remote.RefreshFile)
+	if err != nil {
+		return access, nil
+	}
+	base := remote.Server
+	if !strings.Contains(base, "://") {
+		base = "https://" + base
+	}
+	payload, _ := json.Marshal(map[string]string{"grant_type": "refresh_token", "refresh_token": strings.TrimSpace(string(refreshRaw))})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/oauth/token", strings.NewReader(string(payload)))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("oauth refresh failed")
+	}
+	defer resp.Body.Close()
+	var pair tokenPairJSON
+	if err := json.NewDecoder(resp.Body).Decode(&pair); err != nil || resp.StatusCode != http.StatusOK || pair.AccessToken == "" {
+		return "", fmt.Errorf("oauth refresh failed")
+	}
+	if err := writeSecret(remote.TokenFile, pair.AccessToken); err != nil {
+		return "", err
+	}
+	if pair.RefreshToken != "" {
+		if err := writeSecret(remote.RefreshFile, pair.RefreshToken); err != nil {
+			return "", err
+		}
+	}
+	return pair.AccessToken, nil
 }
 
 func accessStillFresh(token string) bool {

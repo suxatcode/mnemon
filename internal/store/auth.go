@@ -127,8 +127,11 @@ func (db *DB) RevokeIssuedToken(jti string) error {
 	return nil
 }
 
-// RevokePrincipalTokens revokes every token for a principal.
+// RevokePrincipalTokens revokes every access and refresh token for a principal.
 func (db *DB) RevokePrincipalTokens(principal string) error {
-	_, err := db.execer().Exec(`UPDATE issued_tokens SET revoked = 1 WHERE principal = ?`, principal)
+	if _, err := db.execer().Exec(`UPDATE issued_tokens SET revoked = 1 WHERE principal = ?`, principal); err != nil {
+		return err
+	}
+	_, err := db.execer().Exec(`UPDATE refresh_tokens SET revoked = 1 WHERE principal = ?`, principal)
 	return err
 }

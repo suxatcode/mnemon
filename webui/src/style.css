@@ -125,6 +125,6 @@ form.ed .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #gate-card{width:min(440px,calc(100% - 32px));padding:20px;display:grid;gap:10px}
 #gate-card h1{font-size:16px;margin:0}
 #gate-card p{margin:0;color:var(--muted);font-size:13px}
-#gate-card textarea{border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:8px;font-family:var(--mono);font-size:12px;resize:vertical}
+#gate-card input{border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:8px;font-size:13px}
 .gate-actions{display:flex;align-items:center;gap:10px;justify-content:flex-end}
 #gate-err{color:#c2403f;font-size:12px;margin-right:auto}

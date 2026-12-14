@@ -13,6 +13,11 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      "/oauth": {
+        target: process.env.MNEMON_DEV_SERVER ?? "http://localhost:7443",
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
   test: { environment: "node" },

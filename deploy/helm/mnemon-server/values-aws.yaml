@@ -5,7 +5,6 @@
 # not install Ingress controllers, cert-manager, or Postgres.
 #
 #   mnemon-db   key `url`     postgres://user:pass@rds:5432/mnemon?sslmode=require
-#   mnemon-jwt  key `jwt.key` HS256 HMAC material, at least 32 bytes
 #   mnemon-tls                written by cert-manager for the Ingress
 #
 # Edge TLS: nginx/ALB terminates HTTPS. Pods speak HTTP on the Service port.
@@ -22,7 +21,6 @@ database:
   existingSecret: mnemon-db
   existingSecretKey: url
 server:
-  existingSecret: mnemon-jwt
   tls:
     enabled: false
 ingress:
